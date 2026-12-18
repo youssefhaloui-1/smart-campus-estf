@@ -1,18 +1,12 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import axios from 'axios'
 import './App.css'
+import Dashboard from './Dashboard.jsx'
 
 const api = axios.create({
   baseURL: 'http://127.0.0.1:8000/api',
   headers: { Accept: 'application/json' },
 })
-
-const ROLES = {
-  ADMINISTRATEUR: 'Administrateur',
-  ENSEIGNANT: 'Enseignant',
-  RESPONSABLE_CLUB: 'Responsable de club',
-  ETUDIANT: 'Étudiant',
-}
 
 const ETAPES = [
   ['Choisissez', 'une salle, un amphi ou du matériel'],
@@ -43,6 +37,20 @@ function App() {
   const [loading, setLoading] = useState(false)
   const [session, setSession] = useState(null) // { token, user }
   const [error, setError] = useState('')
+  const [checking, setChecking] = useState(true) // vérification du jeton au chargement
+
+  // Au chargement : si un jeton est mémorisé, on demande /me pour le revalider
+  useEffect(() => {
+    const token = localStorage.getItem('token')
+    if (!token) {
+      setChecking(false)
+      return
+    }
+    api.get('/me', { headers: { Authorization: `Bearer ${token}` } })
+      .then(({ data }) => setSession({ token, user: data.user }))
+      .catch(() => localStorage.removeItem('token')) // jeton invalide ou expiré
+      .finally(() => setChecking(false))
+  }, [])
 
   async function handleLogin(e) {
     e.preventDefault()
@@ -50,6 +58,7 @@ function App() {
     setLoading(true)
     try {
       const { data } = await api.post('/login', { email, password })
+      localStorage.setItem('token', data.token)
       setSession(data)
       setPassword('')
     } catch (err) {
@@ -65,9 +74,13 @@ function App() {
         headers: { Authorization: `Bearer ${session.token}` },
       })
     } finally {
+      localStorage.removeItem('token')
       setSession(null)
     }
   }
+
+  if (checking) return null
+  if (session) return <Dashboard session={session} api={api} onLogout={handleLogout} />
 
   return (
     <div className="page">
@@ -96,13 +109,7 @@ function App() {
       </aside>
 
       <main className="contenu">
-        {session ? (
-          <section className="boite">
-            <h2>Bienvenue, {session.user.prenom} {session.user.name}</h2>
-            <p>Profil : {ROLES[session.user.role]}</p>
-            <button className="principal" onClick={handleLogout}>Se déconnecter</button>
-          </section>
-        ) : (
+        {(
           <form className="boite" onSubmit={handleLogin}>
             <h2>Bon retour</h2>
             <p>Utilisez le compte fourni par l’administration.</p>
